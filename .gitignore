@@ -1,2 +1,8 @@
 .DS_Store
 Thumbs.db
+node_modules/
+dist/
+.env
+*.log
+.vite/
+legacy_code/

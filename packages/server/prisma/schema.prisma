@@ -1,0 +1,579 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== AUTH & USERS ====================
+
+model SysUserGroup {
+  id          String    @id @default(uuid())
+  name        String
+  shortId     String?
+  role        String    // admin, restaurant, driver
+  expireAt    DateTime?
+  comment     String?
+  extraData   Json?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedBy   String?
+  updatedAt   DateTime? @updatedAt
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  users       SysUser[]
+  establishmentLinks EstablishmentInUserGroup[]
+
+  @@map("sys_user_group")
+}
+
+model SysPerson {
+  id          String    @id @default(uuid())
+  firstName   String
+  lastName    String
+  nickName    String?
+  phone       String?
+  email       String?
+  extraData   Json?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedBy   String?
+  updatedAt   DateTime? @updatedAt
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  user        SysUser?
+
+  @@map("sys_person")
+}
+
+model SysUser {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  password    String
+  personId    String    @unique
+  groupId     String
+  extraData   Json?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedBy   String?
+  updatedAt   DateTime? @updatedAt
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  person      SysPerson     @relation(fields: [personId], references: [id])
+  group       SysUserGroup  @relation(fields: [groupId], references: [id])
+
+  driverPositions    DriverPosition[]
+  driverRoutes       DriverRoute[]
+  orderAssignments   DeliveryOrder[]   @relation("DriverOrders")
+  adjustments        Adjustment[]
+
+  @@map("sys_user")
+}
+
+// ==================== BUSINESS ENTITIES ====================
+
+model BusinessKind {
+  id          String    @id @default(uuid())
+  name        String
+  code        Int       @unique
+  comment     String?
+  extraData   Json?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedBy   String?
+  updatedAt   DateTime? @updatedAt
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  establishments  Establishment[]
+  consortiums     Consortium[]
+  orders          DeliveryOrder[]
+  invoices        Invoice[]
+  adjustments     Adjustment[]
+
+  @@map("biz_business_kind")
+}
+
+model Consortium {
+  id          String    @id @default(uuid())
+  name        String
+  email       String?
+  phone       String?
+  contact     String?
+  businessKindId String?
+  tag         String?
+  comment     String?
+  extraData   Json?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedBy   String?
+  updatedAt   DateTime? @updatedAt
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  businessKind BusinessKind? @relation(fields: [businessKindId], references: [id])
+  establishmentLinks EstablishmentInConsortium[]
+
+  @@map("biz_consortium")
+}
+
+model Establishment {
+  id              String    @id @default(uuid())
+  name            String
+  address         String?
+  latitude        Float?
+  longitude       Float?
+  email           String?
+  phone           String?
+  deliveryZoneId  String?
+  businessKindId  String?
+  tag             String?
+  comment         String?
+  extraData       Json?
+  billingConfig   Json?     // Fee configuration per business kind
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedBy       String?
+  updatedAt       DateTime? @updatedAt
+  disabledBy      String?
+  disabledAt      DateTime?
+
+  deliveryZone    DeliveryZone?   @relation(fields: [deliveryZoneId], references: [id])
+  businessKind    BusinessKind?   @relation(fields: [businessKindId], references: [id])
+  consortiumLinks EstablishmentInConsortium[]
+  userGroupLinks  EstablishmentInUserGroup[]
+  zoneLinks       EstablishmentInDeliveryZone[]
+  orders          DeliveryOrder[]
+  invoices        Invoice[]
+  adjustments     Adjustment[]
+  paymentMethods  PaymentMethodByEstablishment[]
+
+  @@map("biz_establishment")
+}
+
+model DeliveryZone {
+  id          String    @id @default(uuid())
+  name        String
+  address     String?
+  polygon     Json?     // GeoJSON polygon
+  extraData   Json?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedBy   String?
+  updatedAt   DateTime? @updatedAt
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  establishments  Establishment[]
+  establishmentLinks EstablishmentInDeliveryZone[]
+  orders          DeliveryOrder[]
+
+  @@map("biz_delivery_zone")
+}
+
+// ==================== JOIN TABLES ====================
+
+model EstablishmentInConsortium {
+  id              String        @id @default(uuid())
+  establishmentId String
+  consortiumId    String
+  createdBy       String
+  createdAt       DateTime      @default(now())
+  disabledBy      String?
+  disabledAt      DateTime?
+
+  establishment   Establishment @relation(fields: [establishmentId], references: [id])
+  consortium      Consortium    @relation(fields: [consortiumId], references: [id])
+
+  @@unique([establishmentId, consortiumId])
+  @@map("biz_establishment_in_consortium")
+}
+
+model EstablishmentInUserGroup {
+  id              String        @id @default(uuid())
+  establishmentId String
+  userGroupId     String
+  createdBy       String
+  createdAt       DateTime      @default(now())
+  disabledBy      String?
+  disabledAt      DateTime?
+
+  establishment   Establishment @relation(fields: [establishmentId], references: [id])
+  userGroup       SysUserGroup  @relation(fields: [userGroupId], references: [id])
+
+  @@unique([establishmentId, userGroupId])
+  @@map("biz_establishment_in_user_group")
+}
+
+model EstablishmentInDeliveryZone {
+  id              String        @id @default(uuid())
+  establishmentId String
+  deliveryZoneId  String
+  createdBy       String
+  createdAt       DateTime      @default(now())
+  disabledBy      String?
+  disabledAt      DateTime?
+
+  establishment   Establishment @relation(fields: [establishmentId], references: [id])
+  deliveryZone    DeliveryZone  @relation(fields: [deliveryZoneId], references: [id])
+
+  @@unique([establishmentId, deliveryZoneId])
+  @@map("biz_establishment_in_delivery_zone")
+}
+
+// ==================== ORDERS & DELIVERY ====================
+
+model DeliveryOrder {
+  id                  String    @id @default(uuid())
+  shortId             String?
+  businessKindCode    Int
+  statusCode          Int       @default(400)
+  statusDescription   String?
+  saleOrderId         String?
+  originId            String?
+  destinationAddress  String?
+  destinationPhone    String?
+  customerName        String?
+  establishmentId     String
+  deliveryZoneId      String?
+  driverId            String?
+  driverRouteId       String?
+  deliveryAt          DateTime?
+  ticketId            String?
+  ticket              String?
+  payrollId           String?
+  invoiceId           String?
+  finances            Json?     // OrderFinances JSON
+  extraData           Json?
+  comment             String?
+  tag                 String?
+  orderMiles          Float?
+  extraMilesEstablishment Int   @default(0)
+  extraMilesDriver    Int       @default(0)
+  qtyMeals            Int?
+  mealsDelivered      Int?
+  cateringPersons     Int?
+  createdBy           String
+  createdAt           DateTime  @default(now())
+  updatedBy           String?
+  updatedAt           DateTime? @updatedAt
+  canceledBy          String?
+  canceledAt          DateTime?
+  disabledBy          String?
+  disabledAt          DateTime?
+
+  establishment       Establishment  @relation(fields: [establishmentId], references: [id])
+  deliveryZone        DeliveryZone?  @relation(fields: [deliveryZoneId], references: [id])
+  driver              SysUser?       @relation("DriverOrders", fields: [driverId], references: [id])
+  businessKind        BusinessKind   @relation(fields: [businessKindCode], references: [code])
+  invoice             Invoice?       @relation(fields: [invoiceId], references: [id])
+
+  payments            OrderPayment[]
+  tips                OrderTip[]
+  statusHistory       OrderStatusHistory[]
+  auditLog            AuditLog[]
+
+  @@index([statusCode])
+  @@index([establishmentId])
+  @@index([driverId])
+  @@index([createdAt])
+  @@map("biz_delivery_order")
+}
+
+model OrderPayment {
+  id          String    @id @default(uuid())
+  orderId     String
+  method      String
+  amount      Float
+  detail      String?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  order       DeliveryOrder @relation(fields: [orderId], references: [id])
+
+  @@map("biz_delivery_order_payment")
+}
+
+model OrderTip {
+  id          String    @id @default(uuid())
+  orderId     String
+  method      String
+  amount      Float
+  detail      String?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  order       DeliveryOrder @relation(fields: [orderId], references: [id])
+
+  @@map("biz_delivery_order_tip")
+}
+
+model OrderStatusHistory {
+  id          String    @id @default(uuid())
+  orderId     String
+  statusCode  Int
+  description String?
+  tag         String?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+
+  order       DeliveryOrder @relation(fields: [orderId], references: [id])
+
+  @@map("biz_delivery_order_status_history")
+}
+
+// ==================== FINANCIAL ====================
+
+model Invoice {
+  id              String    @id @default(uuid())
+  number          Int
+  establishmentId String
+  amount          Float     @default(0)
+  fee             Float     @default(0)
+  feeOdin         Float     @default(0)  // Platform/subscription fee
+  tip             Float     @default(0)
+  squareUp        Float     @default(0)
+  balance         Float     @default(0)
+  fromDate        DateTime
+  toDate          DateTime
+  businessKindCode Int?
+  status          Int       @default(0)
+  extraData       Json?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedBy       String?
+  updatedAt       DateTime? @updatedAt
+  paidBy          String?
+  paidAt          DateTime?
+  disabledBy      String?
+  disabledAt      DateTime?
+
+  establishment   Establishment @relation(fields: [establishmentId], references: [id])
+  businessKind    BusinessKind? @relation(fields: [businessKindCode], references: [code])
+  orders          DeliveryOrder[]
+  paymentLinks    PaymentInvoice[]
+
+  @@unique([establishmentId, number])
+  @@map("biz_invoice")
+}
+
+model Payment {
+  id          String    @id @default(uuid())
+  amount      Float
+  extraData   Json?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedBy   String?
+  updatedAt   DateTime? @updatedAt
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  invoiceLinks    PaymentInvoice[]
+  methodBreakdown PaymentInvoiceMethod[]
+
+  @@map("biz_payment")
+}
+
+model PaymentInvoice {
+  id          String    @id @default(uuid())
+  paymentId   String
+  invoiceId   String
+  amount      Float     // Amount applied to this invoice
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  payment     Payment   @relation(fields: [paymentId], references: [id])
+  invoice     Invoice   @relation(fields: [invoiceId], references: [id])
+
+  @@map("biz_payment_invoice")
+}
+
+model PaymentInvoiceMethod {
+  id          String    @id @default(uuid())
+  paymentId   String
+  method      String    // cash, card, check, etc.
+  detail      String?   // check number, card last 4, etc.
+  amount      Float
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  disabledBy  String?
+  disabledAt  DateTime?
+
+  payment     Payment   @relation(fields: [paymentId], references: [id])
+
+  @@map("biz_payment_invoice_method")
+}
+
+model PaymentMethod {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  byEstablishment PaymentMethodByEstablishment[]
+
+  @@map("biz_payment_method")
+}
+
+model PaymentMethodByEstablishment {
+  id              String        @id @default(uuid())
+  paymentMethodId String
+  establishmentId String
+  active          Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+
+  paymentMethod   PaymentMethod  @relation(fields: [paymentMethodId], references: [id])
+  establishment   Establishment  @relation(fields: [establishmentId], references: [id])
+
+  @@unique([paymentMethodId, establishmentId])
+  @@map("biz_payment_method_by_establishment")
+}
+
+// ==================== ADJUSTMENTS ====================
+
+model AdjustmentConcept {
+  id              String    @id @default(uuid())
+  description     String
+  amount          Float     @default(0)
+  active          Boolean   @default(true)
+  useBusinessKind Boolean   @default(false)
+  comment         String?
+  tag             String?   // #ByHour# etc.
+  extraData       Json?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedBy       String?
+  updatedAt       DateTime? @updatedAt
+  disabledBy      String?
+  disabledAt      DateTime?
+
+  adjustments     Adjustment[]
+
+  @@map("biz_adjustment_concept")
+}
+
+model Adjustment {
+  id                  String    @id @default(uuid())
+  adjustmentConceptId String?
+  description         String
+  detail              String?
+  type                Int       // 0 = Additional, 1 = Discount
+  amount              Float
+  applyAt             DateTime
+  userId              String?   // Driver ID (null for establishment adjustments)
+  establishmentId     String?   // Establishment ID (null for driver adjustments)
+  businessKindCode    Int?
+  invoiceId           String?
+  payrollId           String?
+  comment             String?
+  tag                 String?
+  extraData           Json?
+  createdBy           String
+  createdAt           DateTime  @default(now())
+  updatedBy           String?
+  updatedAt           DateTime? @updatedAt
+  disabledBy          String?
+  disabledAt          DateTime?
+
+  concept             AdjustmentConcept? @relation(fields: [adjustmentConceptId], references: [id])
+  user                SysUser?           @relation(fields: [userId], references: [id])
+  establishment       Establishment?     @relation(fields: [establishmentId], references: [id])
+  businessKind        BusinessKind?      @relation(fields: [businessKindCode], references: [code])
+
+  @@index([applyAt])
+  @@index([userId])
+  @@index([establishmentId])
+  @@map("biz_adjustment")
+}
+
+// ==================== DRIVERS ====================
+
+model DriverPosition {
+  id          String    @id @default(uuid())
+  userId      String
+  latitude    Float
+  longitude   Float
+  createdAt   DateTime  @default(now())
+
+  user        SysUser   @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("biz_driver_position")
+}
+
+model DriverRoute {
+  id          String    @id @default(uuid())
+  userId      String
+  name        String?
+  status      String    @default("active")
+  extraData   Json?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime? @updatedAt
+
+  user        SysUser   @relation(fields: [userId], references: [id])
+
+  @@map("biz_driver_route")
+}
+
+// ==================== PAYROLL ====================
+
+model Payroll {
+  id              String    @id @default(uuid())
+  userId          String
+  fromDate        DateTime
+  toDate          DateTime
+  totalAmount     Float     @default(0)
+  status          String    @default("pending")
+  extraData       Json?
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedBy       String?
+  updatedAt       DateTime? @updatedAt
+
+  @@map("biz_payroll")
+}
+
+// ==================== AUDIT & SYSTEM ====================
+
+model AuditLog {
+  id          String    @id @default(uuid())
+  entityType  String
+  entityId    String
+  action      String
+  description String?
+  oldData     Json?
+  newData     Json?
+  userId      String
+  createdAt   DateTime  @default(now())
+
+  order       DeliveryOrder? @relation(fields: [entityId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("sys_audit_log")
+}
+
+model SystemEventLog {
+  id          String    @id @default(uuid())
+  eventType   String
+  description String?
+  data        Json?
+  userId      String?
+  createdAt   DateTime  @default(now())
+
+  @@index([eventType])
+  @@index([createdAt])
+  @@map("sys_event_log")
+}
